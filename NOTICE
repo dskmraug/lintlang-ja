@@ -1,0 +1,20 @@
+lintlang-ja
+Copyright 2026 The lintlang-ja contributors
+
+This product includes software developed by Hermes Labs:
+lintlang 0.10.0 (https://github.com/hermes-labs-ai/lintlang),
+licensed under the Apache License, Version 2.0.
+
+lintlang-ja is an unofficial Japanese-language adaptation of lintlang.
+It is not affiliated with or endorsed by Hermes Labs.
+
+Changes made by the lintlang-ja project (2026-12-23):
+Japanese-language signals were added to the following files:
+  - lintlang/herm.py
+  - lintlang/patterns.py
+  - lintlang/parsers.py
+  - lintlang/orchestration.py
+  - lintlang/detectors/h1.py
+Each modified file carries a modification notice at its top.
+The full diff against upstream 0.10.0 is in lintlang-ja.patch.
+Japanese test samples were added under tests/.

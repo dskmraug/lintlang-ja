@@ -1,0 +1,17 @@
+# lintlang-ja
+
+> Unofficial Japanese-language adaptation of lintlang 0.10.0 (Hermes Labs, Apache-2.0): a static linter for AI agent instruction files (AGENTS.md, SKILL.md) that detects missing boundaries, priority ordering, untrusted-input handling, and ambiguous phrasing in Japanese as well as English.
+
+## Skill
+
+- [Canonical skill](skills/lintlang-ja/SKILL.md): when to use it, usage, and rules (read-only, not a pass/fail gate).
+
+## Tool
+
+- [README](README.md): usage, diff against upstream, signal-tuning notes, limitations, license.
+- [Patch](lintlang-ja.patch): the full diff against upstream lintlang 0.10.0 (5 files).
+- [Tests](tests/run_tests.py): regression tests, 16 samples plus 5 cross-file contradiction (O1) samples.
+
+## History
+
+- [CHANGELOG](CHANGELOG.md): version history.

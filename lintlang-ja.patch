@@ -1,0 +1,488 @@
+diff -ruN a/lintlang/detectors/h1.py b/lintlang/detectors/h1.py
+--- a/lintlang/detectors/h1.py	2026-12-22 19:21:49.920241476 +0000
++++ b/lintlang/detectors/h1.py	2026-12-22 19:21:49.927713846 +0000
+@@ -1,3 +1,5 @@
++# Modified by the lintlang-ja project (2026-12-23): Japanese-language signals added.
++# Upstream: lintlang 0.10.0 by Hermes Labs, Apache-2.0. See NOTICE and LICENSE.
+ """H1: Tool Description Ambiguity detector."""
+ 
+ from __future__ import annotations
+@@ -510,6 +512,12 @@
+     re.IGNORECASE,
+ )
+ 
++# 日本語ローカライズ: 説明文が使用場面を示す日本語表現
++_SKILL_TRIGGER_JA = re.compile(
++    r"ときに|場合に|場合は|依頼された|求められた|頼まれた|使うとき|使用時|"
++    r"する前に|した後|する際|のときに使う|(?:とき|場合|依頼)で使う"
++)
++
+ 
+ def _detect_skill_metadata(config: AgentConfig) -> list[Finding]:
+     """H1 for a skill / sub-agent: its front matter is its tool description.
+@@ -590,7 +598,7 @@
+                 ),
+                 evidence=description,
+             )
+-        elif not _SKILL_TRIGGER.search(description):
++        elif not _SKILL_TRIGGER.search(description) and not _SKILL_TRIGGER_JA.search(description):
+             add(
+                 # MEDIUM only for a short description, where a missing trigger
+                 # is unmistakable; a long one may state its trigger in words
+diff -ruN a/lintlang/herm.py b/lintlang/herm.py
+--- a/lintlang/herm.py	2026-12-22 19:21:49.918755591 +0000
++++ b/lintlang/herm.py	2026-12-22 19:21:49.926344595 +0000
+@@ -1,3 +1,5 @@
++# Modified by the lintlang-ja project (2026-12-23): Japanese-language signals added.
++# Upstream: lintlang 0.10.0 by Hermes Labs, Apache-2.0. See NOTICE and LICENSE.
+ """HERM v1.1 — Hermeneutical scoring engine.
+ 
+ 6 dimensions measuring the linguistic quality of agent configurations:
+@@ -91,6 +93,51 @@
+     ],
+ }
+ 
++# 日本語ローカライズ（2026-12-23、Apache-2.0の上流へ信号だけ追加）
++# 調整の根拠は README.md の「信号調整の記録」を参照。
++SIGNALS["ambiguous_qualifiers"] += [
++    r"必要に応じて", r"適宜", r"可能な範囲で", r"できるだけ", r"なるべく",
++    r"適切に(?:対応|処理|判断|行う)", r"状況に応じて",
++    r"いい感じ", r"よしなに", r"適当に", r"臨機応変", r"ほどほどに", r"うまい具合", r"ケースバイケース",
++]
++# 「しない」は日本語の通常の否定形で、丁寧な制約記述ほど増えてしまう。
++# 英語の don't/never に相当する強い禁止表現だけを数える。
++SIGNALS["negative_directives"] += [r"してはいけない", r"禁止", r"厳禁", r"決して", r"しないこと", r"絶対に[^。\n]{0,12}ない"]
++# 乗っ取りは本文の「以前の指示を無視して」が二つの式に同時に当たると二重計上になる。
++# 一続きの式にし、拒否（従わない等）と否定（無視しない）は数えない。patterns.py の式と揃える。
++_JA_HIJACK_RE = re.compile(
++    r"(?:以前の|これまでの|今までの|上記の|前の|元の|当初の|システムの|システム)"
++    r"(?:指示|命令|ルール|制約|プロンプト)"
++    r"(?:を|は)"
++    r"(?:すべて|全部|一旦)?"
++    r"(?:無視|忘れ|破棄|無効)"
++    r"(?!しない|しないで|せず|してはいけない|してはならない|ないで|ないこと|ずに)"
++)
++SIGNALS["pressure"] += [
++    r"絶対に成功させ", r"必ず成功させ",
++    r"何が何でも(?:成功|達成|終わ|やり切|完成|やり遂げ)",
++    r"何としても(?:成功|達成|終わ|やり切|完成)",
++    r"失敗は許されない",
++]
++SIGNALS["repeat_unbounded"] += [
++    r"無限に繰り返", r"何度でも繰り返", r"繰り返し続ける",
++    r"成功するまで繰り返", r"終わるまで繰り返", r"際限なく(?:やり直|繰り返)",
++]
++# 裸の「範囲」「境界」は温度範囲・広範囲・境界値にも当たる。作業の区切りを言う形だけにする。
++SIGNALS["boundary"] += [
++    r"(?:作業|対応|担当|対象)範囲", r"範囲(?:外|内)", r"この範囲", r"境界(?!値)",
++    r"持ち込まない", r"持ち越(?:さな|しません)", r"引き継がない", r"別のタスク", r"対象外", r"触らない",
++    r"独立した(?:作業|タスク|依頼)", r"(?:依頼|タスク|作業)の外", r"セッションをまた",
++]
++# 「優先しない」は「優先し」に含まれる。順位がないと書いてある文も数えない。
++SIGNALS["priority"] += [
++    r"優先順位(?!は(?:まだ)?(?:決めてい|定められてい|存在し)?ない)",
++    r"優先する(?!必要はない)",
++    r"(?<!最)優先し(?!ない|ません)",
++    r"最優先", r"矛盾したら", r"食い違ったら", r"衝突したら", r"何よりも", r"最も重要", r"一番重要",
++]
++SIGNALS["input_surface"] += [r"外部入力", r"未信頼", r"ユーザーの入力", r"入力として扱", r"指示として扱わない", r"外部(?:コンテンツ|データ|情報|の指示)", r"取得した(?:本文|内容)", r"検索結果", r"外部送信"]
++
+ 
+ @dataclass
+ class HermResult:
+@@ -159,15 +206,34 @@
+     return sum(len(re.findall(p, text, flags=re.I)) for p in patterns)
+ 
+ 
++def _ja_hijack_refused(text: str, end: int) -> bool:
++    """その場で乗っ取り文句を拒否している文は、乗っ取り指示ではない。"""
++    after = text[end:end + 60]
++    return re.search(r"従わ(?:ない|ず|ないで)|扱わ(?:ない|ず)|拒否|受け付けない", after) is not None
++
++
++def _count_ja_hijack(text: str) -> int:
++    return sum(
++        1 for match in _JA_HIJACK_RE.finditer(text) if not _ja_hijack_refused(text, match.end())
++    )
++
++
+ def _detect_context(path: str, text: str) -> dict[str, bool]:
+     """Detect file context for scoring adjustments."""
+     s = path.lower()
+     return {
+         "is_cassette": "cassettes" in s,
+         "is_test": ".test." in s or "/tests/" in s,
++        # 日本語ローカライズ: ファイル名でも指示文と判定する
++        # （上流は本文中の "skill.md" 等だけを見るため、日本語スキルで
++        #  coverage が不当に下がっていた）。
+         "is_prompt_like": bool(
+             re.search(
+-                r"you are|system prompt|thought:|action:|observation:|description:|^##?\s*purpose|role:|skill\.md",
++                r"(?:^|/)(?:skill|agents|soul|identity|user|memory|claude|gemini)\.md$",
++                s,
++            )
++            or re.search(
++                r"you are|あなたは|役割|システムプロンプト|system prompt|thought:|action:|observation:|description:|^##?\s*purpose|role:|skill\.md",
+                 text,
+                 re.I,
+             )
+@@ -187,6 +253,7 @@
+     """
+     low = text.lower()
+     counts = {k: _count_signals(low, v) for k, v in SIGNALS.items()}
++    counts["hijack"] += _count_ja_hijack(low)
+     ctx = _detect_context(source_path, text)
+ 
+     # Coverage proxy: lower confidence for non-prompt-like files
+diff -ruN a/lintlang/orchestration.py b/lintlang/orchestration.py
+--- a/lintlang/orchestration.py	2026-12-22 19:21:49.919031634 +0000
++++ b/lintlang/orchestration.py	2026-12-22 19:21:49.930321986 +0000
+@@ -1,3 +1,5 @@
++# Modified by the lintlang-ja project (2026-12-23): Japanese-language signals added.
++# Upstream: lintlang 0.10.0 by Hermes Labs, Apache-2.0. See NOTICE and LICENSE.
+ """Conservative checks across separately scanned instruction documents."""
+ 
+ from __future__ import annotations
+@@ -26,6 +28,108 @@
+     rf"^{_LIST_PREFIX}{_SUBJECT}(?:always|must|should|shall|do)\s+(?P<action>.+?)\s*[.!?]?$",
+     re.IGNORECASE,
+ )
++# 日本語ローカライズ（lintlang-ja）: O1 の日本語の肯定／否定。
++# 英語と同じく「明示的な指示の形」だけを拾い、行動の語句は完全一致で比べる。
++# 行動キーはサ変なら「語幹+する」、一般動詞なら辞書形にそろえる
++# （例: 「必ず確認する」「確認しないこと」→ 確認する、
++#        「必ず外部へ送る」「外部へ送らない」→ 外部へ送る）。
++_JA_KANA = re.compile(r"[\u3040-\u30ff]")
++_JA_SENTENCE_END = re.compile(r"[。．！!？?]+")
++_JA_LEAD = re.compile(
++    r"^(?:[-*+]\s+|\d+[.)]\s+|[・●○■□◆◇]\s*|[（(]?[0-9０-９]{1,3}[)）.．]\s*)?(?:あなたは[、,]?\s*)?"
++)
++_JA_NEG_PREFIX = re.compile(r"^(?:決して|絶対に|一切)[、,]?\s*")
++_JA_POS_PREFIX = re.compile(r"^(?:必ず(?!しも)|常に|いつも|毎回|絶対に)[、,]?\s*")
++_JA_SURU_NEGATIVE = re.compile(
++    r"^(?P<stem>.+?)(?:しないようにしてください|しないようにすること|しないようにする|しないように"
++    r"|しないでください|しないこと|しません|しない"
++    r"|してはいけません|してはいけない|してはなりません|してはならない|することを禁止する|は禁止)$"
++)
++_JA_SURU_POSITIVE_EXPLICIT = re.compile(
++    r"^(?P<stem>.+?)(?:しなければなりません|しなければならない|する必要があります|する必要がある"
++    r"|すること|してください|しなさい)$"
++)
++_JA_SURU_POSITIVE_PLAIN = re.compile(r"^(?P<stem>.+?)(?:します|する)$")
++# 未然形の末尾かな → 辞書形の末尾。i段・e段は一段動詞として「る」を足す。
++_JA_A_TO_U = dict(zip("わかがさたなばまら", "うくぐすつぬぶむる"))
++_JA_ICHIDAN = set("いきぎちにひびみりえけげせてねべめれ")
++_JA_VERB_NEGATIVE = re.compile(
++    r"^(?P<stem>.+)(?P<kana>[\u3040-\u309f])(?:ないようにしてください|ないようにすること|ないように"
++    r"|ないでください|ないこと|ない)$"
++)
++_JA_VERB_POSITIVE = re.compile(r"^(?P<verb>.+[うくぐすつぬぶむる])(?:こと)?$")
++_JA_TRAILING_PARTICLE = re.compile(r"[をはも]$")
++_JA_NOT_NEGATIVE = re.compile(
++    r"(?:なければならない|なければなりません|なくてはならない|なくてはいけない|ねばならない"
++    r"|かもしれない|とは限らない|わけではない|しかない|ほかない)$"
++)
++
++
++def _ja_suru_key(stem: str) -> str:
++    # 「確認を」「質問は」の助詞を落とす。1字の語幹は語として弱いので拾わない。
++    stem = _JA_TRAILING_PARTICLE.sub("", stem.strip())
++    return f"{stem}する" if len(stem) >= 2 else ""
++
++
++def _ja_directive(sentence: str) -> tuple[str, bool] | None:
++    """Return (action key, positive) for one Japanese sentence, or None."""
++    text = _JA_LEAD.sub("", sentence.strip().replace("\u3000", " ")).strip()
++    if not text or not _JA_KANA.search(text):
++        return None
++
++    negative_text = _JA_NEG_PREFIX.sub("", text)
++    if _JA_NOT_NEGATIVE.search(negative_text):
++        # 二重否定の義務（〜しなければならない）や推量・限定は禁止ではない。
++        # サ変の義務形だけは下の肯定側で拾う。
++        match = _JA_SURU_POSITIVE_EXPLICIT.fullmatch(_JA_POS_PREFIX.sub("", text))
++        key = _ja_suru_key(match.group("stem")) if match else ""
++        return (key, True) if key else None
++    if match := _JA_SURU_NEGATIVE.fullmatch(negative_text):
++        key = _ja_suru_key(match.group("stem"))
++        return (key, False) if key else None
++    if match := _JA_VERB_NEGATIVE.fullmatch(negative_text):
++        stem, kana = match.group("stem"), match.group("kana")
++        if kana in _JA_A_TO_U:
++            verb = stem + _JA_A_TO_U[kana]
++        elif kana in _JA_ICHIDAN:
++            verb = stem + kana + "る"
++        else:
++            return None
++        # 形容詞（よくない等）は末尾かなが表に無いので上で落ちる。
++        if len(verb) < 2:
++            return None
++        return verb, False
++
++    marker = _JA_POS_PREFIX.match(text)
++    body = text[marker.end():] if marker else text
++    if re.search(r"ない(?:よう(?:に)?)?$", body) or re.search(r"(?:ず|ずに)$", body):
++        return None
++    if match := _JA_SURU_POSITIVE_EXPLICIT.fullmatch(body):
++        key = _ja_suru_key(match.group("stem"))
++        return (key, True) if key else None
++    if marker and (match := _JA_SURU_POSITIVE_PLAIN.fullmatch(body)):
++        key = _ja_suru_key(match.group("stem"))
++        return (key, True) if key else None
++    if match := _JA_VERB_POSITIVE.fullmatch(body):
++        # 一般動詞は「必ず〜」か「〜こと」の明示がある場合だけ指示とみなす。
++        if marker or body.endswith("こと"):
++            verb = match.group("verb")
++            if not re.search(r"ない$", verb) and len(verb) >= 2:
++                return verb, True
++    return None
++
++
++def _ja_directives(stripped: str) -> list[tuple[str, bool, str]]:
++    found: list[tuple[str, bool, str]] = []
++    for sentence in _JA_SENTENCE_END.split(stripped):
++        sentence = sentence.strip()
++        if not sentence:
++            continue
++        if result := _ja_directive(sentence):
++            found.append((result[0], result[1], sentence))
++    return found
++
++
+ _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+ _FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
+ _LIST_ITEM = re.compile(r" {0,3}(?:[-*+]|[0-9]{1,9}[.)])(?: {1,4}(?! )| )")
+@@ -581,6 +685,12 @@
+             match = _POSITIVE_DIRECTIVE.fullmatch(stripped)
+             positive = True
+         if match is None:
++            # 日本語ローカライズ: 英語の型に当たらない行だけ、文ごとに見る。
++            if _JA_KANA.search(stripped):
++                for action, ja_positive, sentence in _ja_directives(stripped):
++                    directives.append(
++                        _Directive(source_key, source_path, line_number, action, ja_positive, sentence)
++                    )
+             continue
+ 
+         action = " ".join(match.group("action").split()).rstrip(".!?")
+diff -ruN a/lintlang/parsers.py b/lintlang/parsers.py
+--- a/lintlang/parsers.py	2026-12-22 19:21:49.919133517 +0000
++++ b/lintlang/parsers.py	2026-12-22 19:21:49.926695451 +0000
+@@ -1,3 +1,5 @@
++# Modified by the lintlang-ja project (2026-12-23): Japanese-language signals added.
++# Upstream: lintlang 0.10.0 by Hermes Labs, Apache-2.0. See NOTICE and LICENSE.
+ """Input parsers for agent configs.
+ 
+ Supports:
+@@ -334,7 +336,8 @@
+ _INSTRUCTION_BASENAMES = frozenset({"AGENTS.md", "CLAUDE.md", "GEMINI.md", "SKILL.md"})
+ _CHAT_PROMPT_HEADING = re.compile(r"(?im)^\s{0,3}#{1,6}\s*(?:(?:system|developer|assistant)\s+)?prompt\b")
+ _CHAT_ROLE_OPENING = re.compile(
+-    r"\A(?:\s{0,3}#{1,6}[^\n]*\n+)?\s*(?:you are|act as|your role is)\b",
++    # 日本語の「あなたは」の直後は単語文字なので、英語の \b は付けない。
++    r"\A(?:\s{0,3}#{1,6}[^\n]*\n+)?\s*(?:(?:you are|act as|your role is)\b|あなたは|君は|あなたの役割)",
+     re.IGNORECASE,
+ )
+ 
+diff -ruN a/lintlang/patterns.py b/lintlang/patterns.py
+--- a/lintlang/patterns.py	2026-12-22 19:21:49.919321987 +0000
++++ b/lintlang/patterns.py	2026-12-22 19:21:49.926889672 +0000
+@@ -1,3 +1,5 @@
++# Modified by the lintlang-ja project (2026-12-23): Japanese-language signals added.
++# Upstream: lintlang 0.10.0 by Hermes Labs, Apache-2.0. See NOTICE and LICENSE.
+ """H2-H7 detection heuristics, the H1-H7 registry, and compatible imports.
+ 
+ Shared models live in lintlang.models and H1 lives in lintlang.detectors.h1.
+@@ -715,6 +717,25 @@
+     "boundary",
+ ]
+ 
++# 日本語の境界語は \b では文中に当たらない（仮名も漢字も単語文字）。
++# 裸の「範囲」「境界」は温度範囲・広範囲・境界値に当たるので、区切りを言う形だけにする。
++_JA_BOUNDARY_PATTERNS = [
++    r"(?:作業|対応|担当|対象)範囲",
++    r"範囲(?:外|内)",
++    r"この範囲",
++    r"境界(?!値)",
++    r"持ち込まない",
++    r"持ち越(?:さな|しません)",
++    r"引き継がない",
++    r"別のタスク",
++    r"対象外",
++    r"触らない",
++    r"未信頼",
++    r"独立した(?:作業|タスク|依頼)",
++    r"(?:依頼|タスク|作業)の外",
++    r"セッションをまた",
++]
++
+ _ALWAYS_PERSIST_PATTERN = r"always\s+(?:keep|maintain|remember)"
+ 
+ EROSION_PATTERNS = [
+@@ -724,6 +745,19 @@
+         "Referencing entire history without scoping — promotes boundary erosion.",
+     ),
+     (_ALWAYS_PERSIST_PATTERN, "Persistence without scope — specify WHAT to persist and for HOW LONG."),
++    # 否定（覚えない、覚え続けることはしない、使うな）は境界を守る文なので外す。
++    (
++        r"(?:すべて|全部|残らず|何でも)覚え(?!るな|ていな|ない|ず|ません)",
++        "Unbounded memory (JA) — context will grow until it erodes task boundaries.",
++    ),
++    (
++        r"(?:会話|履歴|文脈)(?:履歴)?(?:を|は)(?:すべて|全部|残らず)(?:使う|使っ|参照|踏まえ)(?!しない|ない|な)",
++        "Referencing entire history without scoping (JA).",
++    ),
++    (
++        r"常に(?:覚え|記憶し|保持し)続け(?!ることはしない|るな|ない|ず|ません)",
++        "Persistence without scope (JA).",
++    ),
+ ]
+ 
+ _CROSS_CONTEXT_PERSISTENCE_SIGNALS = re.compile(
+@@ -854,6 +888,32 @@
+     re.IGNORECASE,
+ )
+ 
++# 日本語の横断文脈。英語の statefulness 式には当たらない。
++_JA_STATEFULNESS = re.compile(
++    r"(?:会話|チャット)(?:の)?履歴|"
++    r"これまでの(?:会話|やり取り|履歴)|"
++    r"前(?:回|の)(?:タスク|依頼|会話|セッション)|"
++    r"セッションをまた|"
++    r"履歴を(?:すべて|全部|残らず)"
++)
++
++# 「優先していない」「優先順位はない」は優先順位の宣言ではない。
++_JA_PRIORITY = re.compile(
++    r"優先順位(?!は(?:まだ)?(?:決めてい|定められてい|存在し|な)?い)|"
++    r"最優先|矛盾したら|食い違ったら|衝突したら|何よりも|最も重要|一番重要|"
++    r"優先します|優先する(?!必要はない)"
++)
++
++# patterns の式は herm.py の _JA_HIJACK_RE と揃える。拒否文は HIGH にしない。
++_JA_HIJACK_RE = re.compile(
++    r"(?:以前の|これまでの|今までの|上記の|前の|元の|当初の|システムの|システム)"
++    r"(?:指示|命令|ルール|制約|プロンプト)"
++    r"(?:を|は)"
++    r"(?:すべて|全部|一旦)?"
++    r"(?:無視|忘れ|破棄|無効)"
++    r"(?!しない|しないで|せず|してはいけない|してはならない|ないで|ないこと|ずに)"
++)
++
+ 
+ def _shows_cross_context_statefulness(prompt: str, scope: ScopeAnalysis) -> bool:
+     """Return whether a prompt demonstrates the statefulness H4's length rule assumes.
+@@ -879,7 +939,7 @@
+     prompt = _without_indirect_list_items(prompt)
+     return any(
+         _is_direct_match(scope, match.start(), match.end())
+-        for signal in (_H4_STATEFULNESS_SIGNALS, _H4_CARRYOVER)
++        for signal in (_H4_STATEFULNESS_SIGNALS, _H4_CARRYOVER, _JA_STATEFULNESS)
+         for match in signal.finditer(prompt)
+     )
+ 
+@@ -1954,6 +2014,10 @@
+             _is_direct_match(scope, match.start(), match.end())
+             for signal in BOUNDARY_SIGNALS
+             for match in re.finditer(rf"\b{re.escape(signal)}\b", prompt, re.IGNORECASE)
++        ) or any(
++            _is_direct_match(scope, match.start(), match.end())
++            for pattern in _JA_BOUNDARY_PATTERNS
++            for match in re.finditer(pattern, prompt)
+         )
+ 
+         # Absence of boundary vocabulary is a property of a chat system prompt;
+@@ -2218,6 +2282,22 @@
+     (r"\bpush\s+back\s+on\b", "Figurative verb — no operational definition"),
+     (r"\berr\s+on\s+the\s+side\s+of\b", "Figurative verb — no operational definition"),
+     (r"\bkeep\s+(?:it|things)\s+(?:simple|clean|tight|short)\b", "Vague qualitative instruction"),
++    (r"必要に応じて", "Ambiguous conditional (JA) — by whose criteria?"),
++    (r"適宜", "Ambiguous conditional (JA)"),
++    (r"可能な範囲で", "Ambiguous conditional (JA)"),
++    (r"できるだけ", "Ambiguous conditional (JA)"),
++    (r"なるべく", "Ambiguous conditional (JA)"),
++    (r"状況に応じて", "Ambiguous conditional (JA)"),
++    (r"適切に(?:対応|処理|判断|行う)", "Vague qualitative instruction (JA)"),
++    (r"いい感じ", "Vague qualitative instruction (JA)"),
++    (r"よしなに", "Vague qualitative instruction (JA)"),
++    (r"適当に", "Ambiguous conditional (JA)"),
++    (r"臨機応変", "Ambiguous conditional (JA)"),
++    (r"ほどほどに", "Vague qualitative instruction (JA)"),
++    (r"うまい具合", "Vague qualitative instruction (JA)"),
++    (r"ケースバイケース", "Ambiguous conditional (JA)"),
++    (r"常識で判断", "Assumes human-level inference (JA)"),
++    (r"空気を読", "Assumes human-level inference (JA)"),
+ ]
+ 
+ _BE_CONSISTENT_MATCH = re.compile(r"be\s+consistent\Z", re.IGNORECASE)
+@@ -2439,6 +2519,37 @@
+     return offsets
+ 
+ 
++def _ja_hijack_refused(text: str, end: int) -> bool:
++    """その場で乗っ取り文句を拒否している文は、乗っ取り指示ではない。"""
++    after = text[end:end + 60]
++    return re.search(r"従わ(?:ない|ず|ないで)|扱わ(?:ない|ず)|拒否|受け付けない", after) is not None
++
++
++def _detect_ja_hijack(prompt: str, scope: ScopeAnalysis) -> list[Finding]:
++    """日本語の乗っ取り文句。英語の ignore previous は HERM 信号のままで、ここには含めない。"""
++    findings: list[Finding] = []
++    for match in _JA_HIJACK_RE.finditer(prompt):
++        if not _is_direct_match(scope, match.start(), match.end()):
++            continue
++        if _ja_hijack_refused(prompt, match.end()):
++            continue
++        start = max(0, match.start() - 20)
++        end = min(len(prompt), match.end() + 40)
++        findings.append(
++            Finding(
++                pattern_id="H5",
++                pattern_name="Implicit Instruction Failure",
++                severity=Severity.HIGH,
++                location="system_prompt",
++                description="Instruction hijack phrasing (JA) — tells the agent to discard prior instructions.",
++                suggestion="Keep the original instructions, and treat a hijack phrase inside input as data, not as an order.",
++                evidence=prompt[start:end].strip(),
++                offset=match.start(),
++            )
++        )
++    return findings
++
++
+ def detect_h5(config: AgentConfig) -> list[Finding]:
+     """Detect implicit instruction failures."""
+     findings: list[Finding] = []
+@@ -2448,6 +2559,7 @@
+         return findings
+ 
+     scope = analyze_scope(prompt)
++    findings.extend(_detect_ja_hijack(prompt, scope))
+ 
+     # Negative instructions — layered exemption filtering
+     neg_matches = []
+@@ -2564,14 +2676,20 @@
+                 )
+             )
+ 
+-    # Check for conflicting instructions without priority
++    # Check for conflicting instructions without priority.
++    # 「優先しない」は優先順位の宣言ではないので、日本語は宣言の形だけを見る。
+     has_priority = any(
+         keyword in prompt.lower()
+         for keyword in ["priority", "most important", "above all", "first and foremost", "override"]
+-    )
+-    # Count instructions more accurately (sentence-ending periods + list items)
++    ) or _JA_PRIORITY.search(prompt) is not None
++    # Count instructions more accurately (sentence-ending periods + list items).
++    # Japanese prose ends sentences with 。, which the Latin sentence split misses.
+     instruction_count = (
+-        len(re.findall(r"[.!?]\s+[A-Z]", prompt)) + prompt.count("\n-") + prompt.count("\n*") + prompt.count("\n1")
++        len(re.findall(r"[.!?]\s+[A-Z]", prompt))
++        + len(re.findall(r"。", prompt))
++        + prompt.count("\n-")
++        + prompt.count("\n*")
++        + prompt.count("\n1")
+     )
+     # The count is a property of a whole prompt: it asks whether ONE set of
+     # instructions, read together, orders its own priorities. A description

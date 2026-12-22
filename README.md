@@ -1,0 +1,1 @@
+# lintlang-ja
